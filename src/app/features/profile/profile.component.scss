@@ -1,3 +1,12 @@
+.profile-header {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.profile-header p {
+  margin-bottom: 0;
+}
+
 .profile-panel {
   display: grid;
   gap: 18px;
