@@ -27,11 +27,13 @@
 @if (learning.starError()) { <p role="alert">{{ learning.starError() }}</p> }
 
 <div class="student-progress-grid">
-<section class="weekly">
+<section class="weekly" [attr.aria-busy]="activityLoading()">
   <div class="section-heading">
     <div>
       <h2>Aktivitas Mingguan</h2>
-      <p>Wow, kamu sudah mendapatkan {{ weeklyTotal() }} poin pada minggu pilihan ini!</p>
+      @if (activityReady() && !activityLoading()) {
+        <p>Wow, kamu sudah mendapatkan {{ weeklyTotal() }} poin pada minggu pilihan ini!</p>
+      }
     </div>
     <div class="tracking-filters">
       <label>
@@ -48,6 +50,14 @@
       </label>
     </div>
   </div>
+  @if (activityLoading()) {
+    <div class="weekly-state" role="status">Memuat riwayat minggu pilihan...</div>
+  } @else if (activityLoadError()) {
+    <div class="weekly-state">
+      <p role="alert">{{ activityLoadError() }}</p>
+      <button class="button secondary" type="button" (click)="refreshActivity()">Coba lagi</button>
+    </div>
+  } @else if (activityReady()) {
   <div class="bars">
     @for (day of weeklyTrack(); track day.label) {
       <div [style.--height]="day.height + '%'">
@@ -57,6 +67,8 @@
       </div>
     }
   </div>
+  <button class="weekly-refresh" type="button" (click)="refreshActivity()">Muat ulang riwayat</button>
+  }
 </section>
 
 <section class="teacher-notes" aria-label="Catatan Guru">

@@ -191,6 +191,52 @@ test('overlapping activity requests share the same monthly query', async () => {
   assert.equal(reads.length, 1);
 });
 
+test('weekly activity loads both months across New Year and sums only the selected seven days', async () => {
+  const f = fixture(); f.change('student-a'); await tick();
+  for (const [dateId, pointEarned] of [['2024-12-31', 23], ['2025-01-02', 35], ['2025-01-10', 90]]) {
+    f.documents.set(`studentActivityLogs/${dateId}`, {
+      studentId: 'student-a', type: 'test_session', dateId, monthId: dateId.slice(0, 7), pointEarned,
+    });
+  }
+  assert.equal(await f.service.loadActivityRange('2024-12-30', '2025-01-05'), true);
+  const months = f.reads.filter(ref => ref.name === 'studentActivityLogs').map(ref => ref.filters[1][2]);
+  assert(months.includes('2024-12')); assert(months.includes('2025-01'));
+  assert.equal(f.service.weeklyTotalFor('2024-12-30'), 58);
+});
+
+test('activity refresh replaces a cached month and failures remain retryable', async () => {
+  const f = fixture(); f.change('student-a'); await tick();
+  const key = 'studentActivityLogs/january';
+  const row = { studentId: 'student-a', type: 'test_session', dateId: '2025-01-02', monthId: '2025-01', pointEarned: 10 };
+  f.documents.set(key, row);
+  assert.equal(await f.service.loadActivityRange('2024-12-30', '2025-01-05'), true);
+  assert.equal(f.service.weeklyTotalFor('2024-12-30'), 10);
+  f.documents.set(key, { ...row, pointEarned: 58 });
+  await f.service.loadActivityRange('2024-12-30', '2025-01-05');
+  assert.equal(f.service.weeklyTotalFor('2024-12-30'), 10);
+  f.handler(async () => { throw new Error('offline'); });
+  assert.equal(await f.service.loadActivityRange('2024-12-30', '2025-01-05', true), false);
+  assert(f.service.activityError());
+  f.handler(async ref => ({ docs: ref.filters[1][2] === '2025-01' ? [{ id: 'january', data: () => f.documents.get(key) }] : [] }));
+  assert.equal(await f.service.loadActivityRange('2024-12-30', '2025-01-05', true), true);
+  assert.equal(f.service.activityError(), '');
+  assert.equal(f.service.weeklyTotalFor('2024-12-30'), 58);
+});
+
+test('an old account activity read cannot publish history or clear a new account error', async () => {
+  const f = fixture(); f.change('student-a'); await tick();
+  let finish;
+  f.handler(() => new Promise(resolve => { finish = resolve; }));
+  const pending = f.service.loadActivityRange('2025-01-01', '2025-01-07');
+  f.handler(async () => ({ docs: [] }));
+  f.change('student-b'); await tick();
+  f.service.activityError.set('New account read failed');
+  finish({ docs: [] });
+  assert.equal(await pending, false);
+  assert.equal(f.service.activityError(), 'New account read failed');
+  assert.equal(f.service.activityLogs().length, 0);
+});
+
 test('logout clears all student state and stops the previous subscriptions', async () => {
   const f = fixture();
   f.change('helen');

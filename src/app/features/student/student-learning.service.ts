@@ -397,18 +397,18 @@ export class StudentLearningService {
   }
 
   /** Read only the selected date range, partitioned by month for simple equality queries. */
-  async loadActivityRange(startDateId: string, endDateId: string): Promise<void> {
+  async loadActivityRange(startDateId: string, endDateId: string, forceRefresh = false): Promise<boolean> {
     const studentId = this.activeStudentId;
-    if (!this.isCurrentStudent(studentId) || startDateId > endDateId) return;
+    if (!this.isCurrentStudent(studentId) || startDateId > endDateId) return false;
     const session = this.studentSession;
     const start = this.parseDateId(startDateId);
     const end = this.parseDateId(endDateId);
-    if (!start || !end) return;
+    if (!start || !end) return false;
     const months: string[] = [];
     const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
     const last = new Date(end.getFullYear(), end.getMonth(), 1);
     while (cursor <= last) { months.push(this.monthId(cursor)); cursor.setMonth(cursor.getMonth() + 1); }
-    const missing = months.filter(month => !this.activityCache.has(`${studentId}:${month}`));
+    const missing = months.filter(month => forceRefresh || !this.activityCache.has(`${studentId}:${month}`));
     let snapshots: QuerySnapshot<DocumentData>[] = [];
     try {
       snapshots = await Promise.all(missing.map(month => {
@@ -422,12 +422,12 @@ export class StudentLearningService {
         }
         return request;
       }));
-      this.activityError.set('');
     } catch {
       if (session === this.studentSession) this.activityError.set('Riwayat periode ini belum dapat dimuat. Coba lagi nanti.');
-      return;
+      return false;
     }
-    if (session !== this.studentSession || !this.isCurrentStudent(studentId)) return;
+    if (session !== this.studentSession || !this.isCurrentStudent(studentId)) return false;
+    this.activityError.set('');
     snapshots.forEach((snapshot, index) => {
       const month = missing[index];
       const logs = snapshot.docs.map(item => this.mapActivityLog(item.id, item.data())).filter((log): log is StudentActivityLog => !!log);
@@ -435,6 +435,7 @@ export class StudentLearningService {
     });
     const merged = new Map([...this.activityCache.values()].flat().map(log => [log.id, log]));
     this.activityLogs.set([...merged.values()].sort((a, b) => b.createdAtSeconds - a.createdAtSeconds));
+    return true;
   }
 
   async buyOrEquip(id: string): Promise<void> {

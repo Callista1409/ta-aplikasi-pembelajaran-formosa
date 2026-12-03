@@ -1,10 +1,11 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ContentDataService } from '../../core/services/content-data.service';
 import { StudentLearningService } from './student-learning.service';
 import { StudentCommentsService } from '../../core/services/student-comments.service';
 import { UiSelectComponent } from '../../shared/ui-select.component';
 import { MascotDisplayComponent } from './mascot-display.component';
+import { activityCalendarRange } from '../../core/services/activity-log-period.service';
 
 @Component({
   selector: 'app-student-dashboard',
@@ -19,6 +20,10 @@ export class StudentDashboardComponent {
   protected readonly selectedYearId = signal(this.learning.currentYearId());
   protected readonly selectedMonthId = signal(this.learning.currentMonthId());
   protected readonly selectedWeekId = signal(this.learning.currentWeekStartId());
+  protected readonly activityLoading = signal(true);
+  protected readonly activityReady = signal(false);
+  protected readonly activityLoadError = signal('');
+  private readonly activityRefresh = signal(0);
   protected readonly student = computed(() => this.data.students().find((item) => item.id === this.data.currentUserId()));
   protected readonly studentName = computed(() => this.student()?.displayName ?? 'Emily');
   protected readonly gradeLabel = computed(() => (this.student()?.grade ? `SD ${this.student()?.grade}` : 'SD -'));
@@ -40,6 +45,38 @@ export class StudentDashboardComponent {
         this.selectedWeekId.set(this.defaultWeekFor(this.selectedMonthId()));
       }
     });
+    let lastRefresh = 0;
+    effect((onCleanup) => {
+      const studentId = this.data.currentUserId();
+      const weekId = this.selectedWeekId();
+      const refresh = this.activityRefresh();
+      const forceRefresh = refresh !== lastRefresh;
+      lastRefresh = refresh;
+      let active = true;
+      onCleanup(() => { active = false; });
+      this.activityReady.set(false);
+      this.activityLoadError.set('');
+      if (!studentId) {
+        this.activityLoading.set(false);
+        return;
+      }
+      const [start, end] = activityCalendarRange(weekId);
+      this.activityLoading.set(true);
+      void untracked(() => this.learning.loadActivityRange(start, end, forceRefresh))
+        .then((loaded) => {
+          if (!active) return;
+          this.activityReady.set(loaded);
+          if (!loaded) this.activityLoadError.set(this.learning.activityError() || 'Riwayat minggu ini belum dapat dimuat. Silakan coba lagi.');
+        })
+        .catch(() => {
+          if (active) this.activityLoadError.set('Riwayat minggu ini belum dapat dimuat. Silakan coba lagi.');
+        })
+        .finally(() => { if (active) this.activityLoading.set(false); });
+    });
+  }
+
+  protected refreshActivity(): void {
+    this.activityRefresh.update(value => value + 1);
   }
 
   protected changeYear(yearId: string): void {
