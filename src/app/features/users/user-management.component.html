@@ -133,7 +133,7 @@
       <p>Akun <strong>{{ user.displayName }}</strong> akan dihapus dari login dan daftar pengguna.</p>
       <p>Username: <strong>{{ user.username }}</strong> · {{ user.role === 'student' ? 'Siswa' : 'Guru' }}</p>
       @if (user.role === 'student') {
-        <p>Poin, progres kartu dan soal, aktivitas, aksesoris, komentar, serta sesi dan jawaban latihan dan posttest siswa ini akan dihapus.</p>
+        <p>Poin, progres kartu dan soal, aktivitas, aksesoris, komentar, serta sesi dan jawaban latihan siswa ini akan dihapus.</p>
       } @else {
         <p>Unit, flashcard, soal, dan komentar yang dibuat guru tetap tersimpan agar materi belajar siswa tidak hilang.</p>
       }
